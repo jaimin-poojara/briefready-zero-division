@@ -393,7 +393,7 @@ export function BriefReadyWorkspace() {
               BriefReady
             </span>
             <span>
-              · Team ZeroDivision (Dhruv Viramgama &amp; Jaimin Poojara, Parul University)
+              · Team ZeroDivision (Jaimin Poojara — Team Leader &amp; Dhruv Gajjar — Team Member, Parul University)
             </span>
           </div>
           <span className="text-[11px] sm:text-right">

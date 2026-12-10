@@ -1,7 +1,7 @@
 # BriefReady — Round 2 Submission Notes
 
 **Team:** ZeroDivision  
-**Members:** Dhruv Viramgama (Team Leader) & Jaimin Poojara  
+**Members:** Jaimin Poojara (Team Leader) & Dhruv Gajjar (Team Member)  
 **College:** Parul University (B.Tech CSE - Cyber Security, 1st Year)  
 **Event:** TryHackingMe Hackathon — Round 2 ("The Build")
 

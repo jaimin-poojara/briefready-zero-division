@@ -2,7 +2,7 @@
 
 **Team ZeroDivision** | TryHackingMe Hackathon — Round 2  
 **College:** Parul University (B.Tech CSE - Cyber Security, 1st Year)  
-**Team Members:** Dhruv Viramgama (Team Leader — Backend, AI Extraction & Verification) & Jaimin Poojara (Frontend, UI/UX & Workflow)
+**Team Members:** Jaimin Poojara (Team Leader — Frontend, UI/UX & Workflow) & Dhruv Gajjar (Team Member — Backend, AI Extraction & Verification)
 
 ---
 
