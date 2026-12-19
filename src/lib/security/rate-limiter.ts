@@ -18,6 +18,7 @@ const GLOBAL_DAY_MS = 86_400_000;
 const GLOBAL_MAX_PER_DAY = 200;
 
 const UPSTREAM_QUOTA_COOLDOWN_MS = 60_000;
+export const UPSTREAM_QUOTA_COOLDOWN_SECONDS = Math.ceil(UPSTREAM_QUOTA_COOLDOWN_MS / 1000);
 const MAX_TRACKED_IPS = 1000;
 
 const ipMinuteTimestamps = new Map<string, number[]>();

@@ -14,6 +14,7 @@ export async function POST(request: Request) {
     const errorPayload: AuditApiErrorResponse = {
       error: rateCheck.message ?? 'Rate limit exceeded for free-tier usage.',
       code: rateCheck.code ?? 'RATE_LIMITED',
+      ...(rateCheck.retryAfterSeconds ? { retryAfterSeconds: rateCheck.retryAfterSeconds } : {}),
     };
     return NextResponse.json(errorPayload, {
       status: 429,
@@ -34,7 +35,10 @@ export async function POST(request: Request) {
       error: 'Unable to read request body.',
       code: 'INVALID_INPUT',
     };
-    return NextResponse.json(errorPayload, { status: 400 });
+    return NextResponse.json(errorPayload, {
+      status: 400,
+      headers: { 'Cache-Control': 'no-store, max-age=0' },
+    });
   }
 
   if (Buffer.byteLength(rawBodyText, 'utf8') > MAX_REQUEST_BODY_BYTES) {
@@ -42,7 +46,10 @@ export async function POST(request: Request) {
       error: `Request payload exceeds the ${MAX_REQUEST_BODY_BYTES.toLocaleString()}-byte free-tier safety limit.`,
       code: 'INVALID_INPUT',
     };
-    return NextResponse.json(errorPayload, { status: 413 });
+    return NextResponse.json(errorPayload, {
+      status: 413,
+      headers: { 'Cache-Control': 'no-store, max-age=0' },
+    });
   }
 
   let body: unknown;
@@ -53,7 +60,10 @@ export async function POST(request: Request) {
       error: 'Request body must be valid JSON.',
       code: 'INVALID_INPUT',
     };
-    return NextResponse.json(errorPayload, { status: 400 });
+    return NextResponse.json(errorPayload, {
+      status: 400,
+      headers: { 'Cache-Control': 'no-store, max-age=0' },
+    });
   }
 
   if (!body || typeof body !== 'object') {
@@ -61,7 +71,10 @@ export async function POST(request: Request) {
       error: 'Request payload must be a JSON object with a "message" field.',
       code: 'INVALID_INPUT',
     };
-    return NextResponse.json(errorPayload, { status: 400 });
+    return NextResponse.json(errorPayload, {
+      status: 400,
+      headers: { 'Cache-Control': 'no-store, max-age=0' },
+    });
   }
 
   const { message, projectType } = body as { message?: unknown; projectType?: unknown };
@@ -80,21 +93,34 @@ export async function POST(request: Request) {
         error: err.message,
         code: 'INVALID_INPUT',
       };
-      return NextResponse.json(errorPayload, { status: 400 });
+      return NextResponse.json(errorPayload, {
+        status: 400,
+        headers: { 'Cache-Control': 'no-store, max-age=0' },
+      });
     }
 
     if (err instanceof GeminiServiceError) {
       const errorPayload: AuditApiErrorResponse = {
         error: err.message,
         code: err.code,
+        ...(err.retryAfterSeconds ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
       };
-      return NextResponse.json(errorPayload, { status: err.httpStatus });
+      return NextResponse.json(errorPayload, {
+        status: err.httpStatus,
+        headers: {
+          'Cache-Control': 'no-store, max-age=0',
+          ...(err.retryAfterSeconds ? { 'Retry-After': String(err.retryAfterSeconds) } : {}),
+        },
+      });
     }
 
     const errorPayload: AuditApiErrorResponse = {
       error: 'An unexpected error occurred while auditing the client request.',
       code: 'INTERNAL_ERROR',
     };
-    return NextResponse.json(errorPayload, { status: 500 });
+    return NextResponse.json(errorPayload, {
+      status: 500,
+      headers: { 'Cache-Control': 'no-store, max-age=0' },
+    });
   }
 }

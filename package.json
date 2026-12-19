@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node -r ./tests/register-paths.cjs --test .test-dist/tests/verification.test.js .test-dist/tests/api-route.test.js"
+    "test": "tsc -p tsconfig.test.json && node -r ./tests/register-paths.cjs --test .test-dist/tests/verification.test.js .test-dist/tests/api-route.test.js .test-dist/tests/workspace-storage.test.js .test-dist/tests/contradiction-reasoning.test.js .test-dist/tests/clarification-workflow.test.js .test-dist/tests/completion-overview.test.js .test-dist/tests/tour-steps.test.js .test-dist/tests/error-resilience.test.js"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

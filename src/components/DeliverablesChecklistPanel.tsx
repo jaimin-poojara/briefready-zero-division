@@ -42,7 +42,7 @@ export function DeliverablesChecklistPanel({
     <section
       id="section-checklist"
       aria-label="Editable deliverables checklist"
-      className="rounded-2xl border border-[#E2DFD4] bg-white p-5 shadow-[0_8px_24px_rgba(32,58,48,0.05)] sm:p-6 dark:border-[#28332C] dark:bg-[#171E1A]"
+      className="scroll-mt-24 lg:scroll-mt-36 rounded-2xl border border-[#E2DFD4] bg-white p-5 shadow-[0_8px_24px_rgba(32,58,48,0.05)] sm:p-6 dark:border-[#28332C] dark:bg-[#171E1A]"
     >
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E2DFD4] pb-4 dark:border-[#28332C]">
         <div>
@@ -105,16 +105,16 @@ export function DeliverablesChecklistPanel({
                   aria-checked={item.completed}
                   aria-label={`Mark "${item.text}" as ${item.completed ? 'incomplete' : 'completed'}`}
                   onClick={() => onToggle(item.id)}
-                  className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30] ${
+                  className={`br-interactive-btn mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30] ${
                     item.completed
                       ? 'border-[#203A30] bg-[#203A30] text-white dark:border-[#8FB09C] dark:bg-[#47745B]'
                       : 'border-[#C8C3B4] bg-white hover:border-[#47745B] dark:border-[#4B544E] dark:bg-[#171E1A]'
                   }`}
                 >
-                  {item.completed && <Check className="h-3 w-3 stroke-[2.5]" />}
+                  {item.completed && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
                 </button>
 
-                <div className="flex flex-1 flex-col gap-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${badgeClass}`}
@@ -126,10 +126,10 @@ export function DeliverablesChecklistPanel({
                     type="text"
                     value={item.text}
                     onChange={(e) => onEditText(item.id, e.target.value)}
-                    aria-label="Edit checklist item"
+                    aria-label={`Edit checklist item: ${item.text}`}
                     className={`w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xs transition-colors focus:border-[#E2DFD4] focus:bg-[#F6F5EF] focus:outline-none dark:focus:border-[#28332C] dark:focus:bg-[#121814] ${
                       item.completed
-                        ? 'text-[#676A61] line-through dark:text-[#676A61]'
+                        ? 'text-[#676A61] line-through dark:text-[#989C92]'
                         : 'text-[#252923] dark:text-[#F3F2EC]'
                     }`}
                   />
@@ -138,7 +138,7 @@ export function DeliverablesChecklistPanel({
                 <button
                   type="button"
                   onClick={() => onRemove(item.id)}
-                  aria-label="Remove checklist item"
+                  aria-label={`Remove checklist item: ${item.text}`}
                   className="mt-0.5 rounded-md p-1 text-[#676A61] opacity-75 transition-all hover:bg-[#FAF1EF] hover:text-[#8A3B31] hover:opacity-100 dark:hover:bg-[#2A1A18] dark:hover:text-[#F0BDB6] cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

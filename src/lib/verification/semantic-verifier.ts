@@ -1,10 +1,21 @@
 import type {
   AuditAlert,
   AuditRequirementItem,
+  ContradictionGroup,
+  DependencySuggestion,
   RawExtractedRequirement,
   RawGeminiExtraction,
   VagueTermMatch,
 } from '@/types/audit';
+import {
+  buildContradictionGroups,
+  detectDeterministicContradictionCandidates,
+  formatQuoteList,
+  mergeAndVerifyContradictions,
+  spansOverlap,
+  type DetectedContradictionCandidate,
+} from './contradiction-reasoner';
+import { detectAdvisoryDependencies } from './dependency-reasoner';
 import { verifyVerbatimQuote } from './quote-verifier';
 import { findVagueTermsInText, scanVagueTerms } from './vague-words';
 
@@ -123,7 +134,7 @@ function extractNormalizedNumericAndDateTokens(text: string): Set<string> {
   return tokens;
 }
 
-function hasUnsupportedSpecifics(statement: string, sourceQuote: string): string | null {
+export function hasUnsupportedSpecifics(statement: string, sourceQuote: string): string | null {
   const statementTokens = extractNormalizedNumericAndDateTokens(statement);
   const quoteTokens = extractNormalizedNumericAndDateTokens(sourceQuote);
 
@@ -147,7 +158,7 @@ function hasUnsupportedSpecifics(statement: string, sourceQuote: string): string
   return null;
 }
 
-function hasConcreteTimelineDate(text: string): boolean {
+export function hasConcreteTimelineDate(text: string): boolean {
   return (
     /\b\d{1,2}\s+(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\b/i.test(
       text
@@ -161,12 +172,12 @@ function hasConcreteTimelineDate(text: string): boolean {
   );
 }
 
-function hasConcreteDesignReference(text: string): boolean {
+export function hasConcreteDesignReference(text: string): boolean {
   return /#[0-9a-f]{3,8}\b|https?:\/\/|\bbrand\s+guidelines?\b|\bfigma\b/i.test(text);
 }
 
-function checkVagueSemanticDowngrade(
-  raw: RawExtractedRequirement,
+export function checkVagueSemanticDowngrade(
+  raw: Pick<RawExtractedRequirement, 'dimension' | 'statement'>,
   matchedQuote: string,
   vagueInQuote: VagueTermMatch[],
   vagueInStatement: VagueTermMatch[]
@@ -222,144 +233,15 @@ export interface ContradictionRecord {
   source: 'ai' | 'deterministic';
 }
 
-interface MatchedSpan {
-  text: string;
-  startIndex: number;
-  endIndex: number;
-}
-
-function findAllRegexMatches(text: string, pattern: RegExp): MatchedSpan[] {
-  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
-  const regex = new RegExp(pattern.source, flags);
-  const matches: MatchedSpan[] = [];
-  const seenSpans = new Set<string>();
-
-  for (const match of text.matchAll(regex)) {
-    const matched = match[0];
-    const startIndex = match.index ?? -1;
-    if (!matched || startIndex < 0) continue;
-    const endIndex = startIndex + matched.length;
-    const key = `${startIndex}:${endIndex}`;
-    if (seenSpans.has(key)) continue;
-    seenSpans.add(key);
-    matches.push({ text: matched, startIndex, endIndex });
-  }
-
-  return matches;
-}
-
-function spansOverlap(
-  a: { startIndex: number; endIndex: number },
-  b: { startIndex: number; endIndex: number }
-): boolean {
-  return a.startIndex < b.endIndex && a.endIndex > b.startIndex;
-}
-
-function formatQuoteList(quotes: string[]): string {
-  const unique = Array.from(new Set(quotes.map((q) => q.trim()).filter(Boolean)));
-  return unique.map((q) => `"${q}"`).join(', ');
-}
-
-function excludeOverlappingMatches(
-  candidates: MatchedSpan[],
-  excluded: MatchedSpan[]
-): MatchedSpan[] {
-  return candidates.filter(
-    (candidate) => !excluded.some((blocked) => spansOverlap(candidate, blocked))
-  );
-}
-
 export function detectDeterministicContradictions(
   originalMessage: string
 ): ContradictionRecord[] {
-  const results: ContradictionRecord[] = [];
-
-  // 1. Static / no-backend constraints vs dynamic backend-dependent features
-  const noBackendMatches = findAllRegexMatches(
-    originalMessage,
-    /\b(?:no backend|without (?:a |any )?backend|static only|static html(?:\/css)? only|just static pages?|purely static|frontend[- ]only|static(?:\s+one-page|\s+single-page|\s+html)?\s+(?:site|website)s?)\b/gi
-  );
-  const rawDynamicMatches = findAllRegexMatches(
-    originalMessage,
-    /\b(?:user login|login system|authentication|user accounts?|admin dashboard|dashboard|database|payment integration|checkout|full custom saas(?: platform)?|saas platform)\b/gi
-  );
-  const dynamicMatches = excludeOverlappingMatches(rawDynamicMatches, noBackendMatches);
-  if (noBackendMatches.length > 0 && dynamicMatches.length > 0) {
-    const sideA = Array.from(new Set(noBackendMatches.map((m) => m.text)));
-    const sideB = Array.from(new Set(dynamicMatches.map((m) => m.text)));
-    results.push({
-      description: `Technical contradiction: ${formatQuoteList(sideA)} conflicts with ${formatQuoteList(sideB)}, which typically requires server-side or backend logic.`,
-      quotes: [...sideA, ...sideB],
-      clarificationQuestion: `You requested both ${formatQuoteList(sideA)} and ${formatQuoteList(sideB)}—should we build a static site without server-side features, or a dynamic application with a backend?`,
-      source: 'deterministic',
-    });
-  }
-
-  // 2. Single-page vs multi-page scope constraints
-  const singlePageMatches = findAllRegexMatches(
-    originalMessage,
-    /\b(?:one[- ]page(?:r)?|single[- ]page|1[- ]page|only one page|just one page)\b/gi
-  );
-  const rawMultiPageMatches = findAllRegexMatches(
-    originalMessage,
-    /\b(?:(?:[2-9]\d*|two|three|four|five|six|seven|eight|nine|ten|multiple|several)\s+(?:(?:separate|different|distinct|additional|extra|individual|dedicated)\s+)?pages?|multi[- ]page)\b/gi
-  );
-  const multiPageMatches = excludeOverlappingMatches(rawMultiPageMatches, singlePageMatches);
-  if (singlePageMatches.length > 0 && multiPageMatches.length > 0) {
-    const sideA = Array.from(new Set(singlePageMatches.map((m) => m.text)));
-    const sideB = Array.from(new Set(multiPageMatches.map((m) => m.text)));
-    results.push({
-      description: `Page count contradiction: message specifies both ${formatQuoteList(sideA)} and ${formatQuoteList(sideB)}.`,
-      quotes: [...sideA, ...sideB],
-      clarificationQuestion: `You mentioned both ${formatQuoteList(sideA)} and ${formatQuoteList(sideB)}—is the scope a single-page site or a multi-page build, and which exact pages are included?`,
-      source: 'deterministic',
-    });
-  }
-
-  // 3. Immediate turnaround vs large complex build
-  const urgencyMatches = findAllRegexMatches(
-    originalMessage,
-    /\b(?:(?:live\s+)?by tomorrow|within 24 hours|overnight|this evening|same[- ]day|live today)\b/gi
-  );
-  const largeBuildMatches = excludeOverlappingMatches(
-    findAllRegexMatches(
-      originalMessage,
-      /\b(?:full e-?commerce|marketplace|mobile app|custom crm|erp|multi-vendor|full custom saas(?: platform)?|saas platform)\b/gi
-    ),
-    urgencyMatches
-  );
-  if (urgencyMatches.length > 0 && largeBuildMatches.length > 0) {
-    const sideA = Array.from(new Set(urgencyMatches.map((m) => m.text)));
-    const sideB = Array.from(new Set(largeBuildMatches.map((m) => m.text)));
-    results.push({
-      description: `Scope-vs-timeline contradiction: ${formatQuoteList(sideA)} conflicts with delivering a ${formatQuoteList(sideB)}.`,
-      quotes: [...sideA, ...sideB],
-      clarificationQuestion: `You requested ${formatQuoteList(sideA)} alongside ${formatQuoteList(sideB)}—should we extend the target launch date or narrow Phase 1 to a smaller MVP scope?`,
-      source: 'deterministic',
-    });
-  }
-
-  // 4. Anti-CMS / custom-only vs specific hosted CMS platform
-  const antiCmsMatches = findAllRegexMatches(
-    originalMessage,
-    /\b(?:no cms|without (?:a )?cms|no wordpress|pure html(?:\/css)? only|custom code only)\b/gi
-  );
-  const cmsMatches = excludeOverlappingMatches(
-    findAllRegexMatches(originalMessage, /\b(?:wordpress|shopify|webflow|wix|squarespace)\b/gi),
-    antiCmsMatches
-  );
-  if (antiCmsMatches.length > 0 && cmsMatches.length > 0) {
-    const sideA = Array.from(new Set(antiCmsMatches.map((m) => m.text)));
-    const sideB = Array.from(new Set(cmsMatches.map((m) => m.text)));
-    results.push({
-      description: `Platform contradiction: message states both ${formatQuoteList(sideA)} and ${formatQuoteList(sideB)}.`,
-      quotes: [...sideA, ...sideB],
-      clarificationQuestion: `You mentioned both ${formatQuoteList(sideA)} and ${formatQuoteList(sideB)}—which technical stack or platform should be used?`,
-      source: 'deterministic',
-    });
-  }
-
-  return results;
+  return detectDeterministicContradictionCandidates(originalMessage).map((c) => ({
+    description: c.description,
+    quotes: c.quotes,
+    clarificationQuestion: c.clarificationQuestion,
+    source: c.source,
+  }));
 }
 
 export interface VerificationPipelineOutput {
@@ -367,8 +249,22 @@ export interface VerificationPipelineOutput {
   unclearItems: AuditRequirementItem[];
   allVagueTerms: VagueTermMatch[];
   alerts: AuditAlert[];
+  contradictionGroups: ContradictionGroup[];
+  dependencySuggestions: DependencySuggestion[];
   clientContextSummary: string | null;
   projectObjectiveSummary: string | null;
+}
+
+function explanationFlagsContradiction(explanation: string): boolean {
+  const withoutNegated = explanation
+    .toLowerCase()
+    .replace(
+      /\b(?:does\s+not|doesn't|do\s+not|don't|did\s+not|didn't|no|not|never|without)\s+(?:directly\s+)?(?:contradict\w*|conflict\w*)/g,
+      ' '
+    );
+  return /\b(?:contradicts?|contradicting|contradictory|conflicts?\s+with)\b/.test(
+    withoutNegated
+  );
 }
 
 export function verifyExtractedRequirements(
@@ -450,6 +346,15 @@ export function verifyExtractedRequirements(
           finalStatus = 'Unclear';
           requiresHumanReview = true;
           downgradeReason = vagueReason;
+        } else if (
+          finalStatus === 'Confirmed' &&
+          explanationFlagsContradiction(raw.evidence_explanation)
+        ) {
+          semanticDowngradeCount++;
+          finalStatus = 'Unclear';
+          requiresHumanReview = true;
+          downgradeReason =
+            'Evidence explanation notes a potential contradiction with another requirement. Held as Unclear pending human review.';
         }
       }
     }
@@ -528,101 +433,63 @@ export function verifyExtractedRequirements(
     }
   }
 
-  // Combine deterministic contradictions + verified AI contradictions
-  const deterministicContradictions = detectDeterministicContradictions(originalMessage);
-  const resolvedContradictions: Array<
-    ContradictionRecord & {
-      verifiedMatches: Array<{ matchedText: string; startIndex: number; endIndex: number }>;
-    }
-  > = deterministicContradictions.map((c) => {
-    const verifiedMatches = c.quotes
-      .map((q) => verifyVerbatimQuote(originalMessage, q))
-      .filter((m) => m.verified)
-      .map((m) => ({
-        matchedText: m.matchedText,
-        startIndex: m.startIndex,
-        endIndex: m.endIndex,
-      }));
-    return {
-      ...c,
-      quotes: Array.from(new Set(verifiedMatches.map((m) => m.matchedText))),
-      verifiedMatches,
-    };
-  });
-
-  const aiContradictions = extraction.contradictions_detected ?? [];
-  for (const aiConflict of aiContradictions) {
-    const verifiedMatches = aiConflict.quotes
-      .map((q) => verifyVerbatimQuote(originalMessage, q))
-      .filter((m) => m.verified)
-      .map((m) => ({
-        matchedText: m.matchedText,
-        startIndex: m.startIndex,
-        endIndex: m.endIndex,
-      }));
-
-    if (verifiedMatches.length === 0) {
-      continue;
-    }
-
-    // Avoid duplicating a conflict whose quotes are already covered by deterministic rules
-    const existingMatching = resolvedContradictions.find(
-      (existing) =>
-        verifiedMatches.filter((vm) =>
-          existing.verifiedMatches.some((em) => spansOverlap(vm, em))
-        ).length >= Math.min(2, verifiedMatches.length)
-    );
-
-    if (existingMatching) {
-      for (const vm of verifiedMatches) {
-        if (!existingMatching.verifiedMatches.some((em) => spansOverlap(vm, em))) {
-          existingMatching.verifiedMatches.push(vm);
-          existingMatching.quotes.push(vm.matchedText);
-        }
-      }
-      continue;
-    }
-
-    const verifiedQuotes = Array.from(new Set(verifiedMatches.map((m) => m.matchedText)));
-    resolvedContradictions.push({
-      description: aiConflict.description.trim(),
-      quotes: verifiedQuotes,
-      clarificationQuestion:
-        verifiedQuotes.length >= 2
-          ? `Your request contains conflicting constraints (${formatQuoteList(verifiedQuotes)})—which requirement should take priority?`
-          : 'There appear to be conflicting constraints in your request—which constraint should take priority?',
-      source: 'ai',
-      verifiedMatches,
-    });
-  }
+  // Combine deterministic structured contradictions/feasibility rules + verified AI contradictions
+  const resolvedContradictions: DetectedContradictionCandidate[] =
+    mergeAndVerifyContradictions(originalMessage, extraction);
 
   let contradictionDowngradeCount = 0;
 
   if (resolvedContradictions.length > 0) {
-    // Flag & downgrade BOTH sides of any verified contradiction without modifying original statement or sourceQuote
+    // Blocking contradictions downgrade BOTH sides; advisory feasibility warnings downgrade the constraining side (sideA)
+    // and flag sideB for human review without erasing clear feature requests.
     const remainingConfirmed: AuditRequirementItem[] = [];
 
     for (const item of confirmedItems) {
-      const matchingConflicts = item.quoteMatch.verified
-        ? resolvedContradictions.filter((c) =>
-            c.verifiedMatches.some((qm) => spansOverlap(item.quoteMatch, qm))
+      const blockingConflicts = item.quoteMatch.verified
+        ? resolvedContradictions.filter(
+            (c) =>
+              c.severity === 'blocking' &&
+              c.verifiedMatches.some((qm) => spansOverlap(item.quoteMatch, qm))
+          )
+        : [];
+      const advisorySideAConflicts = item.quoteMatch.verified
+        ? resolvedContradictions.filter(
+            (c) =>
+              c.severity === 'advisory' &&
+              c.sideAMatches.some((qm) => spansOverlap(item.quoteMatch, qm))
+          )
+        : [];
+      const advisorySideBConflicts = item.quoteMatch.verified
+        ? resolvedContradictions.filter(
+            (c) =>
+              c.severity === 'advisory' &&
+              c.sideBMatches.some((qm) => spansOverlap(item.quoteMatch, qm))
           )
         : [];
 
-      if (matchingConflicts.length === 0) {
-        remainingConfirmed.push(item);
+      const downgradingConflicts = [...blockingConflicts, ...advisorySideAConflicts];
+
+      if (downgradingConflicts.length === 0) {
+        if (advisorySideBConflicts.length > 0) {
+          remainingConfirmed.push({
+            ...item,
+            requiresHumanReview: true,
+          });
+        } else {
+          remainingConfirmed.push(item);
+        }
         continue;
       }
 
       contradictionDowngradeCount++;
-      const conflictSummary = matchingConflicts.map((c) => c.description).join(' ');
+      const conflictSummary = downgradingConflicts.map((c) => c.description).join(' ');
       unclearItems.push({
         ...item,
         status: 'Unclear',
         requiresHumanReview: true,
         downgradeReason: `Unresolved contradiction (${conflictSummary}) Preserved original requirement and quote under Unclear until client confirms priority.`,
         clarificationQuestion:
-          item.clarificationQuestion || matchingConflicts[0].clarificationQuestion,
+          item.clarificationQuestion || downgradingConflicts[0].clarificationQuestion,
       });
     }
 
@@ -702,7 +569,9 @@ export function verifyExtractedRequirements(
       }
 
       // If AI missed extracting one of the conflicting phrases completely, preserve a flagged Unclear record for it too
-      conflict.verifiedMatches.forEach((qm, qIdx) => {
+      const sideMatchesToPreserve =
+        conflict.severity === 'blocking' ? conflict.verifiedMatches : conflict.sideAMatches;
+      sideMatchesToPreserve.forEach((qm, qIdx) => {
         const spanCoveredInUnclear = unclearItems.some(
           (item) =>
             (item.dimension !== 'Contradiction / Risk' ||
@@ -775,11 +644,23 @@ export function verifyExtractedRequirements(
     }
   }
 
+  const contradictionGroups = buildContradictionGroups(resolvedContradictions, [
+    ...confirmedItems,
+    ...unclearItems,
+  ]);
+  const dependencySuggestions = detectAdvisoryDependencies(
+    originalMessage,
+    confirmedItems,
+    unclearItems
+  );
+
   return {
     confirmedItems,
     unclearItems,
     allVagueTerms,
     alerts,
+    contradictionGroups,
+    dependencySuggestions,
     clientContextSummary,
     projectObjectiveSummary,
   };

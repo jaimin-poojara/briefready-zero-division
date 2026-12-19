@@ -4,6 +4,7 @@ import { FileEdit, RotateCcw } from 'lucide-react';
 import { BRIEF_FIELD_META, formatProjectBriefText } from '@/lib/formatters/export-formatter';
 import type { ProjectBriefData } from '@/types/audit';
 import { CopyButton } from './CopyButton';
+import { RevealSection } from './RevealSection';
 
 interface EditableBriefPanelProps {
   brief: ProjectBriefData;
@@ -19,8 +20,9 @@ export function EditableBriefPanel({
   return (
     <section
       id="section-brief"
+      data-tour="tour-brief"
       aria-label="Editable project brief"
-      className="rounded-2xl border border-[#E2DFD4] bg-white p-5 shadow-[0_8px_24px_rgba(32,58,48,0.05)] sm:p-6 dark:border-[#28332C] dark:bg-[#171E1A]"
+      className="scroll-mt-24 lg:scroll-mt-36 rounded-2xl border border-[#E2DFD4] bg-white p-5 shadow-[0_8px_24px_rgba(32,58,48,0.05)] sm:p-6 dark:border-[#28332C] dark:bg-[#171E1A]"
     >
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E2DFD4] pb-4 dark:border-[#28332C]">
         <div>
@@ -44,7 +46,7 @@ export function EditableBriefPanel({
             type="button"
             onClick={onReset}
             title="Reset fields back to verified audit output"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD4] bg-white px-2.5 py-1.5 text-xs font-medium text-[#676A61] shadow-[0_1px_1px_rgba(37,41,35,0.02)] transition-colors hover:border-[#C8C4B6] hover:bg-[#F6F5EF] hover:text-[#252923] dark:border-[#28332C] dark:bg-[#171E1A] dark:text-[#A2A69C] dark:hover:bg-[#202A24] cursor-pointer"
+            className="br-interactive-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E2DFD4] bg-white px-2.5 py-1.5 text-xs font-medium text-[#676A61] shadow-[0_1px_1px_rgba(37,41,35,0.02)] hover:border-[#C8C4B6] hover:bg-[#F6F5EF] hover:text-[#252923] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30]/70 dark:border-[#28332C] dark:bg-[#171E1A] dark:text-[#A2A69C] dark:hover:bg-[#202A24] cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             <span>Reset</span>
@@ -55,12 +57,13 @@ export function EditableBriefPanel({
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {BRIEF_FIELD_META.map((field) => {
+        {BRIEF_FIELD_META.map((field, idx) => {
           const val = brief[field.key];
           const isUnconfirmed = val.trim().toLowerCase().startsWith('to be confirmed');
 
           return (
-            <div key={field.key} className="flex flex-col gap-1.5">
+            <RevealSection key={field.key} staggerIndex={idx} distance="sm">
+              <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor={`brief-${field.key}`}
@@ -69,7 +72,7 @@ export function EditableBriefPanel({
                   {field.label}
                 </label>
                 <span
-                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors duration-200 ${
                     isUnconfirmed
                       ? 'border-[#E6CFA0] bg-[#FBF4E4] text-[#8A5A16] dark:border-[#5D4926] dark:bg-[#262015] dark:text-[#E5C27D]'
                       : 'border-[#B6C8BA] bg-[#E6E9DD] text-[#203A30] dark:border-[#3A5344] dark:bg-[#1F2D25] dark:text-[#DCE6DB]'
@@ -93,7 +96,8 @@ export function EditableBriefPanel({
               <span className="text-[11px] leading-snug text-[#676A61] dark:text-[#8E9289]">
                 {field.helper}
               </span>
-            </div>
+              </div>
+            </RevealSection>
           );
         })}
       </div>

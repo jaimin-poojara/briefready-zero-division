@@ -660,4 +660,98 @@ describe('Full Verification Pipeline — Mandatory Test Cases A through H', () =
       ExtractionValidationError
     );
   });
+
+  it('Downgrades Confirmed item whose evidence_explanation notes a contradiction, without false-positive on negated phrasing', async () => {
+    const msg = 'Build a 5-page website in React with static HTML only.';
+    const mockExtraction: RawGeminiExtraction = {
+      detected_project_type: 'website',
+      contradictions_detected: [],
+      items: [
+        {
+          dimension: 'Scope & Pages',
+          statement: '5-page website',
+          source_quote: '5-page website',
+          evidence_explanation: 'Explicitly specifies page count and does not contradict any other requirement.',
+          proposed_status: 'Confirmed',
+          requires_human_review: false,
+        },
+        {
+          dimension: 'Technical Stack',
+          statement: 'React framework',
+          source_quote: 'React',
+          evidence_explanation: 'States React should be used, which contradicts the static HTML requirement.',
+          proposed_status: 'Confirmed',
+          requires_human_review: false,
+        },
+      ],
+    };
+
+    const result = await runAuditPipeline(msg, 'auto', async () => ({
+      extraction: mockExtraction,
+      modelUsed: 'mock-gemini',
+    }));
+
+    assert.ok(result.confirmedItems.some((i) => i.statement === '5-page website'));
+    const downgradedReact = result.unclearItems.find((i) => i.statement === 'React framework');
+    assert.ok(downgradedReact, 'Expected React item to be held as Unclear when explanation flags contradiction');
+    assert.equal(downgradedReact.requiresHumanReview, true);
+    assert.match(downgradedReact.downgradeReason ?? '', /contradiction/i);
+  });
+
+  it('Generates stable non-positional question IDs that stay tied to their topic when list order changes', async () => {
+    const baseMsg = 'Build a modern website quickly.';
+    const withVague = await runAuditPipeline(baseMsg, 'website', async () => ({
+      extraction: {
+        detected_project_type: 'website',
+        contradictions_detected: [],
+        items: [
+          {
+            dimension: 'Core Deliverable',
+            statement: 'Website build',
+            source_quote: 'website',
+            evidence_explanation: 'Core deliverable explicitly requested.',
+            proposed_status: 'Confirmed',
+            requires_human_review: false,
+          },
+          {
+            dimension: 'Visual Direction',
+            statement: 'Modern aesthetic',
+            source_quote: 'modern',
+            evidence_explanation: 'Subjective visual term.',
+            proposed_status: 'Unclear',
+            requires_human_review: true,
+          },
+        ],
+      },
+      modelUsed: 'mock-gemini',
+    }));
+
+    const withoutVague = await runAuditPipeline(
+      'Build a website with brand guidelines.',
+      'website',
+      async () => ({
+        extraction: {
+          detected_project_type: 'website',
+          contradictions_detected: [],
+          items: [
+            {
+              dimension: 'Core Deliverable',
+              statement: 'Website build',
+              source_quote: 'website',
+              evidence_explanation: 'Core deliverable explicitly requested.',
+              proposed_status: 'Confirmed',
+              requires_human_review: false,
+            },
+          ],
+        },
+        modelUsed: 'mock-gemini',
+      })
+    );
+
+    const hostingBefore = withVague.questions.find((q) => q.topic === 'Domain & Hosting');
+    const hostingAfter = withoutVague.questions.find((q) => q.topic === 'Domain & Hosting');
+    assert.ok(hostingBefore && hostingAfter);
+    assert.equal(hostingBefore.id, hostingAfter.id);
+    assert.ok(!/^q-\d+$/.test(hostingBefore.id));
+  });
 });

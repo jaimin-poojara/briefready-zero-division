@@ -4,6 +4,8 @@ import type {
   AuditResult,
   ChecklistItem,
   ClientQuestion,
+  ContradictionGroup,
+  DependencySuggestion,
   ImpactArea,
   MissingRequirementItem,
   ProjectBriefData,
@@ -30,21 +32,37 @@ function formatConfirmedField(
   return matched.map((i) => i.statement).join('; ');
 }
 
+function isSupersededResolutionItem(item: AuditRequirementItem): boolean {
+  return Boolean(item.downgradeReason && /^Superseded by user resolution/i.test(item.downgradeReason));
+}
+
+function isCustomClarifiedItem(item: AuditRequirementItem): boolean {
+  return Boolean(item.downgradeReason && /^Resolved via custom clarification/i.test(item.downgradeReason));
+}
+
 function formatUnconfirmedField(
   unclearItems: AuditRequirementItem[],
   dimensions: AuditRequirementItem['dimension'][]
 ): string {
-  const matchingItems = unclearItems.filter(
-    (i) => dimensions.includes(i.dimension) && i.quoteMatch.verified && i.sourceQuote
+  const activeMatching = unclearItems.filter(
+    (i) =>
+      dimensions.includes(i.dimension) &&
+      !isSupersededResolutionItem(i) &&
+      i.quoteMatch.verified &&
+      i.sourceQuote
   );
-  const relatedQuotes = matchingItems.map((i) => `"${i.sourceQuote}"`);
-  const hasContradiction = matchingItems.some(
-    (i) => i.downgradeReason && /contradiction/i.test(i.downgradeReason)
+  const customClarified = activeMatching.find((i) => isCustomClarifiedItem(i));
+  const relatedQuotes = activeMatching.map((i) => `"${i.sourceQuote}"`);
+  const hasUnresolvedContradiction = activeMatching.some(
+    (i) => i.downgradeReason && /Unresolved contradiction/i.test(i.downgradeReason)
   );
 
   const uniqueQuotes = Array.from(new Set(relatedQuotes));
+  if (customClarified) {
+    return `To be confirmed (${customClarified.downgradeReason})`;
+  }
   if (uniqueQuotes.length > 0) {
-    return hasContradiction
+    return hasUnresolvedContradiction
       ? `To be confirmed (unresolved conflict — client wrote: ${uniqueQuotes.join(', ')})`
       : `To be confirmed (client wrote: ${uniqueQuotes.join(', ')})`;
   }
@@ -72,8 +90,10 @@ export function buildProjectBrief(
 
   const hasContradiction = unclearItems.some(
     (i) =>
-      i.dimension === 'Contradiction / Risk' ||
-      Boolean(i.downgradeReason && /contradiction/i.test(i.downgradeReason))
+      !isSupersededResolutionItem(i) &&
+      !isCustomClarifiedItem(i) &&
+      (i.dimension === 'Contradiction / Risk' ||
+        Boolean(i.downgradeReason && /Unresolved contradiction/i.test(i.downgradeReason)))
   );
 
   // Only populate objective if at least one Core Deliverable is confirmed.
@@ -128,6 +148,7 @@ export function buildDeliverablesChecklist(
   });
 
   unclearItems.forEach((item, idx) => {
+    if (isSupersededResolutionItem(item)) return;
     const quoteSuffix =
       item.quoteMatch.verified && item.sourceQuote ? ` — client wrote "${item.sourceQuote}"` : '';
     checklist.push({
@@ -168,6 +189,9 @@ export function buildPrioritizedQuestions(
   const candidates: CandidateQuestion[] = [];
 
   for (const item of unclearItems) {
+    if (isSupersededResolutionItem(item) || isCustomClarifiedItem(item)) {
+      continue;
+    }
     const firstVague = item.vagueTermsMatched[0];
     const impactArea: ImpactArea =
       firstVague?.impactArea ??
@@ -252,37 +276,98 @@ export function buildPrioritizedQuestions(
       return true;
     });
 
-  return sorted.map((c, idx) => ({
-    id: `q-${idx + 1}`,
-    priority: idx + 1,
-    impactArea: c.impactArea,
-    topic: c.topic,
-    question: c.question,
-    reason: c.reason,
-    relatedQuote: c.relatedQuote,
-  }));
+  const usedIds = new Set<string>();
+  return sorted.map((c, idx) => {
+    const normalizedKey = c.dedupeKey
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'item';
+    let stableId = `q-${normalizedKey}`;
+    if (usedIds.has(stableId)) {
+      let suffix = 2;
+      while (usedIds.has(`${stableId}-${suffix}`)) {
+        suffix += 1;
+      }
+      stableId = `${stableId}-${suffix}`;
+    }
+    usedIds.add(stableId);
+
+    return {
+      id: stableId,
+      priority: idx + 1,
+      impactArea: c.impactArea,
+      topic: c.topic,
+      question: c.question,
+      reason: c.reason,
+      relatedQuote: c.relatedQuote,
+    };
+  });
 }
 
 export function buildReadinessSummary(
   confirmedItems: AuditRequirementItem[],
   unclearItems: AuditRequirementItem[],
   missingItems: MissingRequirementItem[],
-  vagueTerms: VagueTermMatch[]
+  vagueTerms: VagueTermMatch[],
+  contradictionGroups: ContradictionGroup[] = [],
+  dependencySuggestions: DependencySuggestion[] = []
 ): ReadinessSummary {
   const confirmedCount = confirmedItems.length;
   const unclearCount = unclearItems.length;
   const missingCount = missingItems.length;
   const totalEvaluated = confirmedCount + unclearCount + missingCount;
 
-  const readinessScore =
+  const baseScore =
     totalEvaluated > 0 ? Math.round((confirmedCount / totalEvaluated) * 100) : 0;
 
+  const unresolvedBlockingGroups = contradictionGroups.filter(
+    (g) => g.resolutionStatus === 'unresolved' && g.severity === 'blocking'
+  );
+  const unresolvedAdvisoryGroups = contradictionGroups.filter(
+    (g) => g.resolutionStatus === 'unresolved' && g.severity === 'advisory'
+  );
+  const resolvedContradictionCount = contradictionGroups.filter(
+    (g) => g.resolutionStatus !== 'unresolved'
+  ).length;
+  const unresolvedContradictionCount =
+    unresolvedBlockingGroups.length + unresolvedAdvisoryGroups.length;
+
+  const conflictPenalty = Math.min(
+    40,
+    unresolvedBlockingGroups.length * 12 + unresolvedAdvisoryGroups.length * 4
+  );
+  const readinessScore = Math.max(0, baseScore - conflictPenalty);
+
   let readinessLabel: ReadinessSummary['readinessLabel'] = 'Not Ready to Quote';
-  if (readinessScore >= 70 && unclearCount === 0) {
+  if (readinessScore >= 70 && unclearCount === 0 && unresolvedBlockingGroups.length === 0) {
     readinessLabel = 'Mostly Clear';
+  } else if (readinessScore >= 40 && unresolvedBlockingGroups.length === 0) {
+    readinessLabel = 'Needs Clarification';
   } else if (readinessScore >= 40) {
     readinessLabel = 'Needs Clarification';
   }
+
+  const blockingReasons: string[] = [];
+  for (const g of unresolvedBlockingGroups) {
+    blockingReasons.push(`Unresolved blocking conflict (${g.category.replace('_', ' ')}): ${g.title}`);
+  }
+  for (const g of unresolvedAdvisoryGroups) {
+    blockingReasons.push(`Human review needed (${g.category.replace('_', ' ')}): ${g.title}`);
+  }
+  if (missingCount > 0) {
+    blockingReasons.push(`${missingCount} baseline decision(s) still missing`);
+  }
+  if (dependencySuggestions.length > 0) {
+    blockingReasons.push(
+      `${dependencySuggestions.length} advisory dependency suggestion(s) not counted as confirmed`
+    );
+  }
+
+  const penaltyClause =
+    conflictPenalty > 0
+      ? `, minus ${conflictPenalty} pt penalty (${unresolvedBlockingGroups.length} blocking, ${unresolvedAdvisoryGroups.length} advisory unresolved conflict(s)) = ${readinessScore}%`
+      : '';
 
   return {
     confirmedCount,
@@ -292,7 +377,11 @@ export function buildReadinessSummary(
     totalEvaluated,
     readinessScore,
     readinessLabel,
-    formulaExplanation: `Calculated transparently as Confirmed (${confirmedCount}) ÷ Total Evaluated (${totalEvaluated}) = ${readinessScore}%, where Total = Confirmed (${confirmedCount}) + Unclear (${unclearCount}) + Missing (${missingCount}).`,
+    unresolvedContradictionCount,
+    resolvedContradictionCount,
+    advisoryDependencyCount: dependencySuggestions.length,
+    blockingReasons,
+    formulaExplanation: `Calculated transparently as Confirmed (${confirmedCount}) ÷ Total Evaluated (${totalEvaluated}) = ${baseScore}%${penaltyClause}, where Total = Confirmed + Unclear + Missing. Advisory dependencies (${dependencySuggestions.length}) never count as Confirmed.`,
     disclaimer:
       'This score measures requirement clarity in the pasted message only. It is not a guarantee of project success, budget fit, or technical feasibility.',
   };
@@ -319,7 +408,7 @@ export function buildSourceHighlights(
   const verifiedSpans: RawSpan[] = [];
 
   for (const item of [...confirmedItems, ...unclearItems]) {
-    if (!item.quoteMatch.verified) continue;
+    if (!item.quoteMatch.verified || item.evidenceSource === 'client_reply') continue;
     if (item.quoteMatch.startIndex < 0 || item.quoteMatch.endIndex <= item.quoteMatch.startIndex) {
       continue;
     }
@@ -383,6 +472,8 @@ export function assembleAuditResult(params: {
   missingItems: MissingRequirementItem[];
   vagueTerms: VagueTermMatch[];
   alerts: AuditAlert[];
+  contradictionGroups?: ContradictionGroup[];
+  dependencySuggestions?: DependencySuggestion[];
   clientContextSummary: string | null;
   projectObjectiveSummary: string | null;
 }): AuditResult {
@@ -397,6 +488,8 @@ export function assembleAuditResult(params: {
     missingItems,
     vagueTerms,
     alerts,
+    contradictionGroups = [],
+    dependencySuggestions = [],
     clientContextSummary,
     projectObjectiveSummary,
   } = params;
@@ -405,7 +498,9 @@ export function assembleAuditResult(params: {
     confirmedItems,
     unclearItems,
     missingItems,
-    vagueTerms
+    vagueTerms,
+    contradictionGroups,
+    dependencySuggestions
   );
   const brief = buildProjectBrief(
     confirmedItems,
@@ -434,5 +529,7 @@ export function assembleAuditResult(params: {
     checklist,
     questions,
     highlights,
+    contradictionGroups,
+    dependencySuggestions,
   };
 }

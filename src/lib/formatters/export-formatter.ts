@@ -161,6 +161,39 @@ export function formatCompleteAuditText(
     ...(result.missingItems.length > 0
       ? result.missingItems.map((m) => `- ${m.dimension} (${m.impactArea})`)
       : ['- None']),
+    ...((result.contradictionGroups?.length ?? 0) > 0
+      ? [
+          '',
+          'STRUCTURED CONTRADICTIONS & RESOLUTIONS',
+          '---------------------------------------',
+          ...(result.contradictionGroups ?? []).map(
+            (g) =>
+              `- [${g.category} · ${g.severity} · ${g.resolutionStatus}] ${g.title} — Side A: ${g.sideA.quotes.map((q) => `"${q}"`).join(', ')} | Side B: ${g.sideB.quotes.map((q) => `"${q}"`).join(', ')}${g.resolutionNote ? ` (Clarification: ${g.resolutionNote})` : ''}`
+          ),
+        ]
+      : []),
+    ...((result.dependencySuggestions?.length ?? 0) > 0
+      ? [
+          '',
+          'ADVISORY DEPENDENCY SUGGESTIONS (NOT CONFIRMED)',
+          '-----------------------------------------------',
+          ...(result.dependencySuggestions ?? []).map(
+            (d) =>
+              `- [${d.status}] ${d.impliedCapability} (Triggered by "${d.triggerQuote}")`
+          ),
+        ]
+      : []),
+    ...((result.clarificationChanges?.length ?? 0) > 0
+      ? [
+          '',
+          'CLIENT CLARIFICATION RECONCILIATION LOG',
+          '--------------------------------------',
+          ...(result.clarificationChanges ?? []).map(
+            (c) =>
+              `- [${c.questionTopic}] ${c.previousStatus} -> ${c.newStatus}: ${c.updatedRequirement} | Reply: "${c.clientReply}"${c.verifiedQuote ? ` | Verified Quote: "${c.verifiedQuote}"` : ''}`
+          ),
+        ]
+      : []),
     '',
     formatProjectBriefText(editedBrief),
     '',

@@ -19,6 +19,8 @@ interface MessageInputPanelProps {
   projectType: ProjectType;
   isLoading: boolean;
   errorMessage: string | null;
+  cooldownSeconds?: number;
+  workspaceTitle?: string;
   onMessageChange: (val: string) => void;
   onProjectTypeChange: (val: ProjectType) => void;
   onLoadSample: (sample: SampleClientRequest) => void;
@@ -41,6 +43,8 @@ export function MessageInputPanel({
   projectType,
   isLoading,
   errorMessage,
+  cooldownSeconds = 0,
+  workspaceTitle,
   onMessageChange,
   onProjectTypeChange,
   onLoadSample,
@@ -68,8 +72,10 @@ export function MessageInputPanel({
     onLoadSample(sample);
   }
 
+  const isCoolingDown = cooldownSeconds > 0;
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isLoading) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isLoading && !isCoolingDown) {
       e.preventDefault();
       onSubmit();
     }
@@ -77,22 +83,31 @@ export function MessageInputPanel({
 
   return (
     <section
+      id="section-input"
+      data-tour="tour-input"
       aria-label="Client message audit workspace"
-      className="animate-editorial-enter overflow-hidden rounded-2xl border border-[#E2DFD4] bg-white shadow-[0_18px_45px_rgba(32,58,48,0.12)] dark:border-[#28332C] dark:bg-[#171E1A] dark:shadow-[0_18px_45px_rgba(0,0,0,0.4)]"
+      className="animate-editorial-enter scroll-mt-24 overflow-hidden rounded-2xl border border-[#E2DFD4] bg-white shadow-[0_18px_45px_rgba(32,58,48,0.12)] dark:border-[#28332C] dark:bg-[#171E1A] dark:shadow-[0_18px_45px_rgba(0,0,0,0.4)]"
     >
       {/* Workspace Top Bar */}
       <div className="flex flex-col gap-3 border-b border-[#E2DFD4] bg-[#F6F5EF]/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-[#28332C] dark:bg-[#121814]">
         <div>
-          <h2 className="font-display text-base font-bold tracking-tight text-[#252923] dark:text-[#F3F2EC]">
-            Client Request Audit Console
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-display text-base font-bold tracking-tight text-[#252923] dark:text-[#F3F2EC]">
+              Client Request Audit Console
+            </h2>
+            {workspaceTitle && (
+              <span className="max-w-[240px] truncate rounded-md border border-[#E2DFD4] bg-white px-2 py-0.5 text-[11px] font-medium text-[#47745B] dark:border-[#28332C] dark:bg-[#171E1A] dark:text-[#C7A66A]">
+                {workspaceTitle}
+              </span>
+            )}
+          </div>
           <p className="text-xs text-[#676A61] dark:text-[#A2A69C]">
             Every confirmed point requires a verbatim quote; unconfirmed items stay marked To be
             confirmed.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2.5">
           <label
             htmlFor="project-type-select"
             className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#676A61] dark:text-[#A2A69C]"
@@ -104,7 +119,7 @@ export function MessageInputPanel({
             value={projectType}
             onChange={(e) => onProjectTypeChange(e.target.value as ProjectType)}
             disabled={isLoading}
-            className="h-9 rounded-lg border border-[#E2DFD4] bg-white px-3 text-xs font-medium text-[#252923] shadow-[0_1px_2px_rgba(37,41,35,0.04)] transition-colors hover:border-[#47745B]/50 focus:border-[#203A30] focus:outline-none focus:ring-3 focus:ring-[#47745B]/15 dark:border-[#28332C] dark:bg-[#18201B] dark:text-[#F3F2EC]"
+            className="h-9 shrink-0 whitespace-nowrap rounded-lg border border-[#E2DFD4] bg-white px-3 text-xs font-medium text-[#252923] shadow-[0_1px_2px_rgba(37,41,35,0.04)] transition-colors hover:border-[#47745B]/50 focus:border-[#203A30] focus:outline-none focus:ring-3 focus:ring-[#47745B]/15 dark:border-[#28332C] dark:bg-[#18201B] dark:text-[#F3F2EC]"
           >
             {PROJECT_TYPE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -183,7 +198,7 @@ export function MessageInputPanel({
                     type="button"
                     onClick={onClear}
                     disabled={isLoading || message.length === 0}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD4] bg-white px-3 py-2 text-xs font-medium text-[#676A61] shadow-[0_1px_1px_rgba(37,41,35,0.02)] transition-colors hover:border-[#C8C4B6] hover:bg-[#E6E9DD]/50 hover:text-[#252923] disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#28332C] dark:bg-[#18201B] dark:text-[#A2A69C] dark:hover:bg-[#202A24] dark:hover:text-[#F3F2EC] cursor-pointer"
+                    className="br-interactive-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E2DFD4] bg-white px-3 py-1.5 text-xs font-medium text-[#676A61] shadow-[0_1px_1px_rgba(37,41,35,0.02)] hover:border-[#C8C4B6] hover:bg-[#E6E9DD]/50 hover:text-[#252923] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30]/70 disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#28332C] dark:bg-[#18201B] dark:text-[#A2A69C] dark:hover:bg-[#202A24] dark:hover:text-[#F3F2EC] cursor-pointer"
                   >
                     <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Clear</span>
@@ -192,13 +207,18 @@ export function MessageInputPanel({
                   <button
                     type="button"
                     onClick={onSubmit}
-                    disabled={isLoading || isTooLong}
-                    className="btn-brand-gradient inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white shadow-[0_3px_10px_rgba(32,58,48,0.24)] transition-all duration-150 active:translate-y-[0.5px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30]/70 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                    disabled={isLoading || isTooLong || isCoolingDown}
+                    className="btn-brand-gradient br-interactive-btn inline-flex min-h-[36px] items-center gap-2 rounded-lg px-4 py-1.5 text-[13px] font-semibold text-white shadow-[0_3px_10px_rgba(32,58,48,0.24)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30]/80 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                         <span>Auditing Request…</span>
+                      </>
+                    ) : isCoolingDown ? (
+                      <>
+                        <ScanSearch className="h-4 w-4 text-[#C7A66A]" aria-hidden="true" />
+                        <span>Wait {cooldownSeconds}s</span>
                       </>
                     ) : (
                       <>
@@ -218,21 +238,42 @@ export function MessageInputPanel({
               aria-hidden="true"
             />
             <span>
-              No accounts or database. Messages are processed server-side via Google Gemini on
-              Vercel—do not paste passwords, IDs, or private legal documents.
+              No accounts or external cloud database. Drafts and history stay in this browser&apos;s
+              IndexedDB; only audited text is sent server-side via Google Gemini on Vercel—do not
+              paste passwords, IDs, or private legal documents.
             </span>
           </div>
 
           {errorMessage && (
             <div
               role="alert"
-              className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-[#E6C7C2] bg-[#FAF1EF] px-3.5 py-2.5 text-xs leading-relaxed text-[#8A3B31] dark:border-[#5D332D] dark:bg-[#2A1A18] dark:text-[#F0BDB6]"
+              className="animate-toast-enter mt-3.5 flex flex-col gap-2.5 rounded-xl border border-[#E6C7C2] bg-[#FAF1EF] px-3.5 py-3 text-xs leading-relaxed text-[#8A3B31] sm:flex-row sm:items-center sm:justify-between dark:border-[#5D332D] dark:bg-[#2A1A18] dark:text-[#F0BDB6]"
             >
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#9B3B2E] dark:text-[#F0BDB6]"
-                aria-hidden="true"
-              />
-              <span>{errorMessage}</span>
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#9B3B2E] dark:text-[#F0BDB6]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-medium">{errorMessage}</p>
+                  {!/preserved/i.test(errorMessage) && (
+                    <p className="mt-0.5 text-[11px] opacity-85">
+                      Your entered client message remains preserved locally.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {!isLoading && !isTooLong && trimmedLen >= MIN_MESSAGE_LENGTH && (
+                <button
+                  type="button"
+                  disabled={isCoolingDown}
+                  onClick={onSubmit}
+                  className="br-interactive-btn inline-flex min-h-[32px] shrink-0 items-center justify-center rounded-lg border border-[#D9A79E] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8A3B31] hover:bg-[#FDF6F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8A3B31]/60 disabled:cursor-not-allowed disabled:opacity-55 dark:border-[#6E3D36] dark:bg-[#1E1412] dark:text-[#F0BDB6] cursor-pointer"
+                >
+                  {isCoolingDown ? `Retry in ${cooldownSeconds}s` : 'Retry Audit'}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -263,7 +304,7 @@ export function MessageInputPanel({
                     disabled={isLoading}
                     title={sample.description}
                     aria-pressed={isSelected}
-                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[11.5px] font-medium transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30]/60 cursor-pointer ${
+                    className={`br-interactive-btn flex min-h-[36px] items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-[11.5px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30]/70 disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer ${
                       isSelected
                         ? 'border-[#203A30] bg-[#E6E9DD] text-[#203A30] shadow-[0_1px_2px_rgba(32,58,48,0.08)] dark:border-[#6EA084] dark:bg-[#1E2B24] dark:text-[#F3F2EC]'
                         : 'border-[#E2DFD4] bg-white/90 text-[#252923] hover:border-[#47745B]/50 hover:bg-white dark:border-[#28332C] dark:bg-[#171E1A] dark:text-[#D5D3CA] dark:hover:border-[#47745B]'
@@ -301,7 +342,7 @@ export function MessageInputPanel({
                   type="button"
                   onClick={() => handleSelectSample(previewSample)}
                   disabled={isLoading}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#E2DFD4] bg-[#F6F5EF] px-2 py-0.5 text-[10px] font-semibold text-[#203A30] transition-colors hover:border-[#47745B] hover:bg-[#E6E9DD] dark:border-[#28332C] dark:bg-[#121814] dark:text-[#DCE6DB] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E2DFD4] bg-[#F6F5EF] px-2 py-0.5 text-[10px] font-semibold text-[#203A30] transition-colors hover:border-[#47745B] hover:bg-[#E6E9DD] disabled:cursor-not-allowed disabled:opacity-55 dark:border-[#28332C] dark:bg-[#121814] dark:text-[#DCE6DB] cursor-pointer"
                 >
                   <span>Use example</span>
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -313,7 +354,7 @@ export function MessageInputPanel({
               {previewSample.description}
             </p>
 
-            <p className="mt-2.5 whitespace-pre-wrap rounded-lg border border-[#E2DFD4] bg-[#F6F5EF] px-3 py-2 font-mono text-[11.5px] leading-relaxed text-[#252923] dark:border-[#28332C] dark:bg-[#121814] dark:text-[#E5E3DB]">
+            <p className="mt-2.5 whitespace-pre-wrap break-words rounded-lg border border-[#E2DFD4] bg-[#F6F5EF] px-3 py-2 font-mono text-[11.5px] leading-relaxed text-[#252923] dark:border-[#28332C] dark:bg-[#121814] dark:text-[#E5E3DB]">
               {previewSample.message}
             </p>
           </div>

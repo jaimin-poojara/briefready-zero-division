@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { AuditRequirementItem, MissingRequirementItem } from '@/types/audit';
+import { RevealSection } from './RevealSection';
 
 interface AuditReviewPanelProps {
   confirmedItems: AuditRequirementItem[];
@@ -63,8 +64,9 @@ export function AuditReviewPanel({
   return (
     <section
       id="section-audit"
+      data-tour="tour-audit"
       aria-label="Requirement verification breakdown"
-      className="rounded-2xl border border-[#E2DFD4] bg-white p-5 shadow-[0_8px_24px_rgba(32,58,48,0.05)] sm:p-6 dark:border-[#28332C] dark:bg-[#171E1A]"
+      className="scroll-mt-24 lg:scroll-mt-36 rounded-2xl border border-[#E2DFD4] bg-white p-5 shadow-[0_8px_24px_rgba(32,58,48,0.05)] sm:p-6 dark:border-[#28332C] dark:bg-[#171E1A]"
     >
       <div className="flex flex-col gap-3 border-b border-[#E2DFD4] pb-4 sm:flex-row sm:items-end sm:justify-between dark:border-[#28332C]">
         <div>
@@ -124,12 +126,12 @@ export function AuditReviewPanel({
               </p>
             ) : (
               <div className="flex flex-col gap-2.5">
-                {confirmedItems.map((item) => {
+                {confirmedItems.map((item, idx) => {
                   const isSelected = selectedItemId === item.id;
                   return (
-                    <button
-                      key={item.id}
-                      ref={isSelected ? selectedCardRef : undefined}
+                    <RevealSection key={item.id} staggerIndex={idx} distance="sm">
+                      <button
+                        ref={isSelected ? selectedCardRef : undefined}
                       type="button"
                       onClick={() => onSelectItem(item.id)}
                       className={`w-full rounded-xl border p-3.5 text-left transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30] ${
@@ -139,12 +141,21 @@ export function AuditReviewPanel({
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-md border border-[#B6C8BA] bg-[#E6E9DD] px-2 py-0.5 text-[11px] font-medium text-[#203A30] dark:border-[#3A5344] dark:bg-[#1F2D25] dark:text-[#DCE6DB]">
-                          {item.dimension}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md border border-[#B6C8BA] bg-[#E6E9DD] px-2 py-0.5 text-[11px] font-medium text-[#203A30] dark:border-[#3A5344] dark:bg-[#1F2D25] dark:text-[#DCE6DB]">
+                            {item.dimension}
+                          </span>
+                          {item.evidenceSource === 'client_reply' && (
+                            <span className="rounded-md border border-[#C7A66A]/60 bg-[#FBF4E4] px-1.5 py-0.5 text-[10px] font-semibold text-[#8A5A16] dark:border-[#5D4926] dark:bg-[#262015] dark:text-[#E5C27D]">
+                              From Client Reply
+                            </span>
+                          )}
+                        </div>
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#47745B] dark:text-[#9FC1AC]">
                           <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                          Verified verbatim
+                          {item.evidenceSource === 'client_reply'
+                            ? 'Verified in reply'
+                            : 'Verified verbatim'}
                         </span>
                       </div>
                       <p className="mt-2 text-sm font-semibold text-[#252923] dark:text-[#F3F2EC]">
@@ -154,7 +165,7 @@ export function AuditReviewPanel({
                         <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#47745B] dark:text-[#8FB09C]" />
                         <span>
                           Quote:{' '}
-                          <span className="font-mono text-[11.5px] text-[#252923] dark:text-[#E5E3DB]">
+                          <span className="break-words font-mono text-[11.5px] text-[#252923] dark:text-[#E5E3DB]">
                             &ldquo;{item.sourceQuote}&rdquo;
                           </span>
                         </span>
@@ -162,7 +173,8 @@ export function AuditReviewPanel({
                       <p className="mt-1 text-xs leading-relaxed text-[#676A61] dark:text-[#A2A69C]">
                         {item.evidenceExplanation}
                       </p>
-                    </button>
+                      </button>
+                    </RevealSection>
                   );
                 })}
               </div>
@@ -183,12 +195,12 @@ export function AuditReviewPanel({
               </p>
             ) : (
               <div className="flex flex-col gap-2.5">
-                {unclearItems.map((item) => {
+                {unclearItems.map((item, idx) => {
                   const isSelected = selectedItemId === item.id;
                   return (
-                    <button
-                      key={item.id}
-                      ref={isSelected ? selectedCardRef : undefined}
+                    <RevealSection key={item.id} staggerIndex={idx} distance="sm">
+                      <button
+                        ref={isSelected ? selectedCardRef : undefined}
                       type="button"
                       onClick={() => {
                         if (item.quoteMatch.verified) onSelectItem(item.id);
@@ -202,10 +214,15 @@ export function AuditReviewPanel({
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded-md border border-[#E6CFA0] bg-[#FBF4E4] px-2 py-0.5 text-[11px] font-medium text-[#8A5A16] dark:border-[#5D4926] dark:bg-[#262015] dark:text-[#E5C27D]">
                             {item.dimension}
                           </span>
+                          {item.evidenceSource === 'client_reply' && (
+                            <span className="rounded-md border border-[#D6D2C7] bg-[#EFECE4] px-1.5 py-0.5 text-[10px] font-medium text-[#585850] dark:border-[#353732] dark:bg-[#212320] dark:text-[#C8C5BC]">
+                              Client Reply
+                            </span>
+                          )}
                           {item.requiresHumanReview && (
                             <span className="inline-flex items-center gap-1 rounded-md border border-[#E2DFD4] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#676A61] dark:border-[#28332C] dark:bg-[#171E1A] dark:text-[#A2A69C]">
                               <Eye className="h-2.5 w-2.5" aria-hidden="true" />
@@ -215,7 +232,9 @@ export function AuditReviewPanel({
                         </div>
                         {item.quoteMatch.verified ? (
                           <span className="text-[11px] font-medium text-[#8A5A16] dark:text-[#E5C27D]">
-                            Trace quote
+                            {item.evidenceSource === 'client_reply'
+                              ? 'Reply quote verified'
+                              : 'Trace quote'}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A3B31] dark:text-[#F0BDB6]">
@@ -232,7 +251,7 @@ export function AuditReviewPanel({
                       {item.sourceQuote && (
                         <div className="mt-1.5 text-xs text-[#676A61] dark:text-[#A2A69C]">
                           Quote:{' '}
-                          <span className="font-mono text-[11.5px] text-[#252923] dark:text-[#E5E3DB]">
+                          <span className="break-words font-mono text-[11.5px] text-[#252923] dark:text-[#E5E3DB]">
                             &ldquo;{item.sourceQuote}&rdquo;
                           </span>
                         </div>
@@ -249,7 +268,8 @@ export function AuditReviewPanel({
                           {item.evidenceExplanation}
                         </p>
                       )}
-                    </button>
+                      </button>
+                    </RevealSection>
                   );
                 })}
               </div>
@@ -270,15 +290,15 @@ export function AuditReviewPanel({
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {missingItems.map((missing) => {
+                {missingItems.map((missing, idx) => {
                   const isSelected = selectedItemId === missing.id;
                   return (
-                    <button
-                      key={missing.id}
-                      ref={isSelected ? selectedCardRef : undefined}
-                      type="button"
-                      onClick={() => onSelectItem(missing.id)}
-                      className={`rounded-xl border p-3.5 text-left transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30] ${
+                    <RevealSection key={missing.id} staggerIndex={idx} distance="sm" className="h-full">
+                      <button
+                        ref={isSelected ? selectedCardRef : undefined}
+                        type="button"
+                        onClick={() => onSelectItem(missing.id)}
+                        className={`h-full w-full rounded-xl border p-3.5 text-left transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#203A30] ${
                         isSelected
                           ? 'border-[#203A30] bg-[#EFECE4] ring-2 ring-[#203A30]/15 dark:border-[#C7A66A] dark:bg-[#212320]'
                           : 'border-[#E2DFD4] bg-[#F6F5EF]/80 hover:border-[#C8C4B6] hover:bg-[#EFECE4] dark:border-[#28332C] dark:bg-[#141A16] dark:hover:border-[#3A3D36]'
@@ -300,7 +320,8 @@ export function AuditReviewPanel({
                           Project-type check
                         </span>
                       )}
-                    </button>
+                      </button>
+                    </RevealSection>
                   );
                 })}
               </div>

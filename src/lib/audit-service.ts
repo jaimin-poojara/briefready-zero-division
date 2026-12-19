@@ -57,6 +57,8 @@ export async function runAuditPipeline(
     missingItems,
     vagueTerms: verified.allVagueTerms,
     alerts: verified.alerts,
+    contradictionGroups: verified.contradictionGroups,
+    dependencySuggestions: verified.dependencySuggestions,
     clientContextSummary: verified.clientContextSummary,
     projectObjectiveSummary: verified.projectObjectiveSummary,
   });

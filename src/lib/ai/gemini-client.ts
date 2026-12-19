@@ -1,5 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
-import { markUpstreamFreeQuotaExhausted } from '@/lib/security/rate-limiter';
+import {
+  markUpstreamFreeQuotaExhausted,
+  UPSTREAM_QUOTA_COOLDOWN_SECONDS,
+} from '@/lib/security/rate-limiter';
 import type { ProjectType, RawGeminiExtraction } from '@/types/audit';
 import {
   GEMINI_EXTRACTION_RESPONSE_SCHEMA,
@@ -27,21 +30,139 @@ export class GeminiServiceError extends Error {
     | 'MISSING_API_KEY'
     | 'MODEL_NOT_FREE_TIER_ALLOWED'
     | 'FREE_QUOTA_EXHAUSTED'
+    | 'AI_UNAVAILABLE'
     | 'AI_TIMEOUT'
     | 'AI_INVALID_JSON'
     | 'AI_UPSTREAM_ERROR';
   readonly httpStatus: number;
+  readonly retryAfterSeconds?: number;
 
   constructor(
     code: GeminiServiceError['code'],
     httpStatus: number,
-    message: string
+    message: string,
+    retryAfterSeconds?: number
   ) {
     super(message);
     this.name = 'GeminiServiceError';
     this.code = code;
     this.httpStatus = httpStatus;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+function extractNumericStatus(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  const candidate = err as { status?: unknown; statusCode?: unknown; code?: unknown };
+  for (const val of [candidate.status, candidate.statusCode, candidate.code]) {
+    if (typeof val === 'number' && Number.isInteger(val) && val >= 400 && val <= 599) {
+      return val;
+    }
+    if (typeof val === 'string' && /^\d{3}$/.test(val)) {
+      const parsed = Number.parseInt(val, 10);
+      if (parsed >= 400 && parsed <= 599) return parsed;
+    }
+  }
+  return undefined;
+}
+
+export function classifyGeminiUpstreamError(
+  err: unknown,
+  context: 'audit' | 'clarify'
+): GeminiServiceError {
+  if (err instanceof GeminiServiceError) {
+    return err;
+  }
+
+  const status = extractNumericStatus(err);
+  const rawMsg = err instanceof Error ? err.message : String(err);
+  const lower = rawMsg.toLowerCase();
+  const preserveNote =
+    context === 'clarify'
+      ? 'Your reply drafts and workspace edits remain preserved locally.'
+      : 'Your input and saved workspace remain preserved locally.';
+
+  if (
+    status === 504 ||
+    lower.includes('deadline_exceeded') ||
+    lower.includes('abort') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out')
+  ) {
+    return new GeminiServiceError(
+      'AI_TIMEOUT',
+      504,
+      `The AI ${context === 'clarify' ? 'clarification ' : ''}request timed out. ${preserveNote} Please retry manually.`
+    );
+  }
+
+  if (
+    status === 429 ||
+    lower.includes('429') ||
+    lower.includes('too many requests') ||
+    lower.includes('rate limit') ||
+    lower.includes('quota') ||
+    lower.includes('resource_exhausted')
+  ) {
+    markUpstreamFreeQuotaExhausted();
+    return new GeminiServiceError(
+      'FREE_QUOTA_EXHAUSTED',
+      429,
+      `Free-tier Gemini API quota has been exhausted. Requests are paused for ${UPSTREAM_QUOTA_COOLDOWN_SECONDS}s with no paid fallback. ${preserveNote}`,
+      UPSTREAM_QUOTA_COOLDOWN_SECONDS
+    );
+  }
+
+  if (
+    status === 503 ||
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded') ||
+    lower.includes('high demand')
+  ) {
+    return new GeminiServiceError(
+      'AI_UNAVAILABLE',
+      503,
+      `The AI service is temporarily unavailable or experiencing high demand. ${preserveNote} Please wait a moment and retry manually.`
+    );
+  }
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    lower.includes('api key') ||
+    lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('permission_denied') ||
+    lower.includes('unauthenticated')
+  ) {
+    return new GeminiServiceError(
+      'AI_UPSTREAM_ERROR',
+      502,
+      `The AI service is currently unavailable due to a server configuration issue. ${preserveNote}`
+    );
+  }
+
+  if (
+    status === 404 ||
+    lower.includes('404') ||
+    lower.includes('not_found') ||
+    lower.includes('no longer available')
+  ) {
+    return new GeminiServiceError(
+      'AI_UNAVAILABLE',
+      503,
+      `The configured free-tier AI model is temporarily unavailable. No paid model fallback is enabled. ${preserveNote}`
+    );
+  }
+
+  return new GeminiServiceError(
+    'AI_UPSTREAM_ERROR',
+    502,
+    context === 'clarify'
+      ? `Failed to reconcile client clarification replies. ${preserveNote} Please retry manually.`
+      : `Failed to complete AI requirement extraction. ${preserveNote} Please retry manually.`
+  );
 }
 
 const SYSTEM_INSTRUCTION = `You are the structured extraction stage of BriefReady, a project requirement auditor for freelance developers.
@@ -96,7 +217,7 @@ export async function extractRequirementsWithGemini(
     throw new GeminiServiceError(
       'MISSING_API_KEY',
       503,
-      'Gemini API key is not configured on the server. Set GEMINI_API_KEY in .env.local or Vercel Environment Variables.'
+      'The AI audit service is not configured on this server. Your input remains preserved locally.'
     );
   }
 
@@ -105,7 +226,7 @@ export async function extractRequirementsWithGemini(
     throw new GeminiServiceError(
       'MODEL_NOT_FREE_TIER_ALLOWED',
       403,
-      `Model "${modelUsed}" is blocked by BriefReady's free-tier-only policy. Only allowlisted Flash/Flash-Lite free-tier models are permitted.`
+      'The requested AI model is blocked by BriefReady\'s free-tier-only policy. No paid model fallback is enabled.'
     );
   }
 
@@ -161,65 +282,7 @@ export async function extractRequirementsWithGemini(
       );
     }
   } catch (err) {
-    if (err instanceof GeminiServiceError) {
-      throw err;
-    }
-
-    const msg = err instanceof Error ? err.message : String(err);
-    const lower = msg.toLowerCase();
-
-    if (lower.includes('abort') || lower.includes('timeout')) {
-      throw new GeminiServiceError(
-        'AI_TIMEOUT',
-        504,
-        'The AI extraction request timed out. Please try again.'
-      );
-    }
-
-    if (
-      lower.includes('429') ||
-      lower.includes('rate limit') ||
-      lower.includes('quota') ||
-      lower.includes('resource_exhausted')
-    ) {
-      markUpstreamFreeQuotaExhausted();
-      throw new GeminiServiceError(
-        'FREE_QUOTA_EXHAUSTED',
-        429,
-        'Free-tier Gemini API quota has been exhausted. Requests are paused—no paid billing or model fallback is enabled. Please wait before trying again.'
-      );
-    }
-
-    if (
-      lower.includes('api key') ||
-      lower.includes('401') ||
-      lower.includes('403') ||
-      lower.includes('permission_denied')
-    ) {
-      throw new GeminiServiceError(
-        'AI_UPSTREAM_ERROR',
-        502,
-        'Gemini API rejected the server credentials. Verify GEMINI_API_KEY configuration.'
-      );
-    }
-
-    if (
-      lower.includes('404') ||
-      lower.includes('not_found') ||
-      lower.includes('no longer available')
-    ) {
-      throw new GeminiServiceError(
-        'AI_UPSTREAM_ERROR',
-        502,
-        `Configured free-tier model "${modelUsed}" is unavailable for this key. Use gemini-3.5-flash-lite in GEMINI_MODEL (no automatic paid fallback).`
-      );
-    }
-
-    throw new GeminiServiceError(
-      'AI_UPSTREAM_ERROR',
-      502,
-      'Failed to complete AI requirement extraction. Please try again.'
-    );
+    throw classifyGeminiUpstreamError(err, 'audit');
   } finally {
     clearTimeout(timeoutHandle);
   }
