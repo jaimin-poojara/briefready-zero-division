@@ -108,3 +108,12 @@ npm run build
 - **In-Memory Server Rate Limiter**: Per-IP and global quota cooldown counters live in warm serverless instance memory rather than a shared distributed store.
 - **Third-Party Processing**: Submitted client text and clarification replies are sent server-side to the Google Gemini API from Vercel. Users are warned not to paste passwords, personal IDs, or private legal data.
 - **Readiness Score Scope**: The readiness percentage reflects clarity of verified requirements strictly against source evidence (not manual brief edits, technical feasibility, or guaranteed project success).
+
+---
+
+## Documentation
+
+- [Architecture & Verification Pipeline](docs/ARCHITECTURE.md) — Current Round 3 system diagram, deterministic verification rules, client/server resilience, and security controls.
+- [Round 3 Test & QA Report](docs/ROUND3_TEST_REPORT.md) — Verified automated tests (`58/58`), real-browser end-to-end QA, CDP error resilience testing, 5-viewport responsive/accessibility audit, and remaining limitations.
+- [Round 3 Demo Guide](docs/ROUND3_DEMO_GUIDE.md) — Practical 3–5 minute judge walkthrough covering every Round 3 capability.
+- [Round 2 Archive](docs/archive/) — Preserved historical records ([ROUND2_SUBMISSION_NOTES.md](docs/archive/ROUND2_SUBMISSION_NOTES.md), [ROUND2_TEST_REPORT.md](docs/archive/ROUND2_TEST_REPORT.md)).
