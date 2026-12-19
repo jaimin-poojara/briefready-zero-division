@@ -6,6 +6,9 @@
 - **Jaimin Poojara** — Team Leader (Frontend, UI/UX & Workflow)
 - **Dhruv Viramgama** — Team Member (Backend, AI Extraction & Verification)
 
+**Live Production App:** [https://briefready-zero-division.vercel.app/](https://briefready-zero-division.vercel.app/)  
+**GitHub Repository:** [https://github.com/jaimin-poojara/briefready-zero-division](https://github.com/jaimin-poojara/briefready-zero-division)
+
 ---
 
 ## Core Product Principle: Never Guess Missing Details

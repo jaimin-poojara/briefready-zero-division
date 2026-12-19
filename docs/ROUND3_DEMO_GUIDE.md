@@ -12,7 +12,7 @@
 
 ## Pre-Demo Prep (1 Minute)
 
-- Open BriefReady locally (`npm run dev` → `http://localhost:3000`) or on your verified deployed URL.
+- Open the live production app at [https://briefready-zero-division.vercel.app/](https://briefready-zero-division.vercel.app/) (or run locally with `npm run dev` → `http://localhost:3000`).
 - Confirm the header displays **`AI Ready`** (green dot) and **`All changes saved`**.
 - **Quota tip:** Free-tier Gemini requests are rate-limited (`5/min` per IP, zero automatic retries). Keep **1–2 live audit/clarify calls** for the walkthrough, or pre-run the contradictory sample once before judges arrive so you can demonstrate resolution, editing, history, and the tour instantaneously.
 

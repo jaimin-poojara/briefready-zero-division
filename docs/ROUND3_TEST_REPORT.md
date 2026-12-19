@@ -6,7 +6,8 @@
 - **Jaimin Poojara** — Team Leader (Frontend, UI/UX & Workflow)
 - **Dhruv Viramgama** — Team Member (Backend, AI Extraction & Verification)
 
-**Commit Verified:** `529005972c8ac231a06376569a633de7276b4a54` (`feat: complete BriefReady Round 3 implementation`, pushed to `origin/main`)  
+**Last Pushed GitHub Commit (before these updates):** `d35a155c97a12051e65e6e1e9cf566815d3cdf2b` (App implementation commit: `529005972c8ac231a06376569a633de7276b4a54`, pushed to `origin/main`)  
+**Live Production URL:** [https://briefready-zero-division.vercel.app/](https://briefready-zero-division.vercel.app/)  
 **Environment:** Windows, Node.js v22, Next.js 15.5.29, Google Gemini free-tier model `gemini-3.5-flash-lite`  
 **Historical Round 2 Results:** Preserved in [docs/archive/ROUND2_TEST_REPORT.md](archive/ROUND2_TEST_REPORT.md)
 
@@ -87,9 +88,31 @@ Executed in headless Google Chrome via Chrome DevTools Protocol (`Fetch.enable` 
 
 ---
 
-## 6. Remaining Limitations & Unverified Items
+## 6. Final Live Production Browser QA (`https://briefready-zero-division.vercel.app/`)
 
-- **Live Round 3 Vercel deployment not yet verified:** Commit `5290059` is pushed to `origin/main`, but the live Vercel deployment URL has **not** been probed or verified in this audit cycle.
+Executed in a real browser against the live Vercel production deployment (**1** real `POST /api/audit` call; **0** `/api/audit/clarify` calls; **0** destructive actions):
+
+| Area | Status | Observed Live Result |
+| :--- | :---: | :--- |
+| Homepage, header & `/api/health` | **PASS** | `200 OK`; `AI Ready`, `Projects 1`, `Local IndexedDB · No Cloud DB`, `All changes saved`; Round 3 UI markers present; security headers + HSTS active. |
+| Real live audit (`Contradictory Constraints (Test D)`) | **PASS** | `POST /api/audit` returned **`200 OK`** using **`gemini-3.5-flash-lite`** (`0 Confirmed`, `8 Unclear`, `8 Missing`, `3 Conflict(s)`, `2 Advisory dependencies`, `16 Checklist items`, `13 Client Questions`, Readiness `0%`). |
+| Contradiction detection, quote tracing & resolution | **PASS** | All 3 contradictions flagged; quote click-to-trace highlighting passed; `Keep Side B` on Conflict #1 updated Readiness counts (`1 Confirmed · 7 Unclear · 6 Missing · 2 Conflict(s)`) while preserving manual brief edit `"QA-LIVE-NOTE"`. |
+| Client clarification UI | **PASS** | `Mark Sent`, `Skip` (`"QA live test"`), filter tabs, `Reopen`, and draft `"QA draft survives reload."` all worked. |
+| Editable brief, checklist, copy & export | **PASS** | Brief updated `3/10`; checklist updated `1/14 checked` + custom item; `Copy Complete Audit` and `Copy Client Questions` switched to `Copied`; `Export .txt` (`7.7 kB`) and `Backup` JSON downloaded. |
+| Save, reload & persistence | **PASS** | Full reload preserved active project, resolution, brief edits, checklist state, `Sent` status, and open reply draft. |
+| Project history & revision restore | **PASS** | Drawer showed `IndexedDB`, matching card pill `0% · 1C/7U/6M`, working search, and `Re-apply` restored `v1` snapshot cleanly. |
+| Guided Spotlight Tour | **PASS** | All 5 steps rendered live counts, `Previous` and `Escape` worked, zero overflow on desktop and mobile (`360×800`). |
+| Responsive viewports (`1440×900`, `1366×768`, `768×1024`, `390×844`, `360×800`) | **PASS** | **`0 px` horizontal overflow** and **`0` clipped header/export/copy controls** across all 5 tested viewports. |
+| Browser console & network health | **PASS** | **`0` console errors** and **`0` HTTP `>= 400` responses** (21/22 logged requests returned `200 OK`; 1 browser-worker pre-completion `status: 0` record appeared alongside the single `200 OK` `POST /api/audit` response). |
+| Live `POST /api/audit/clarify` reconciliation | **NOT TESTED** | Intentionally skipped on production to stay within the 1-real-Gemini-call limit (`HEAD /api/audit/clarify` returned `405 Method Not Allowed`, confirming the route is deployed; live reconciliation previously passed locally in Phase 1). |
+| Destructive production actions | **NOT TESTED** | `Delete Project`, `Clear Local Data`, and `Import Backup` were intentionally skipped on production to preserve data. |
+
+---
+
+## 7. Remaining Limitations & Unverified Items
+
+- **Exact Vercel Dashboard commit SHA (`d35a155` vs `5290059`):** Round 3 app functionality and `/api/audit/clarify` route presence are verified live, but exact Vercel Dashboard deployment SHA could not be inspected directly without authenticated Vercel CLI/dashboard access (`d35a155` is docs-only).
+- **Production `POST /api/audit/clarify`:** Intentionally `NOT TESTED` in live production browser QA to avoid a second live Gemini call; route deployment verified via `405 Method Not Allowed` on `HEAD` and full workflow verified in Phase 1 local QA + automated tests.
 - **In-memory server rate limiter:** Per-IP and upstream cooldown limits live in warm serverless instance memory rather than a shared distributed store (intentional for zero-database free-tier hosting).
 - **Per-revision resolution sync:** `saveWorkspace` updates `activeRev.contradictionResolutions` in place (asserted by `tests/contradiction-reasoning.test.ts`), so restoring `v1` retains the latest resolutions recorded while `v1` was active.
 - **Skip-reason ARIA label & live Fix #4:** The skip-reason `aria-label` was added right after the CDP run (verified by `typecheck`, `lint`, `test`, and `build`); Fix #4 (`explanationFlagsContradiction`) was verified by deterministic regression test to avoid consuming extra free-tier Gemini quota.
